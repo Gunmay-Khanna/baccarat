@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Baccarat Game</title>
+  <style>
+    :root{
+      --felt-1:#0a4d0a;
+      --felt-2:#032f07;
+      --panel:#0d3d0d;
+      --gold-1:#ffd451;
+      --gold-2:#ff9f1a;
+      --shadow:rgba(0,0,0,.6);
+    }
+
+    *{box-sizing:border-box}
+
+    body{
+      margin:0;
+      font-family: Arial, Helvetica, sans-serif;
+      color:#fff;
+      text-align:center;
+      background: linear-gradient(180deg,var(--felt-1),var(--felt-2));
+      min-height:100svh;
+    }
+
+    h1{ margin:20px 0 8px; }
+
+    .table{
+      background: rgba(0,0,0,.35);
+      border-radius:20px;
+      width:min(1000px,90vw);
+      margin:24px auto 48px;
+      padding:28px 22px 34px;
+      box-shadow: 0 10px 28px var(--shadow);
+    }
+
+    #balance{
+      font-size:18px;
+      margin-bottom:12px;
+      opacity:.95;
+    }
+
+    .zones{
+      display:flex;
+      gap:26px;
+      justify-content:center;
+      align-items:stretch;
+      margin-top:8px;
+    }
+
+    .zone{
+      flex:1;
+      background: radial-gradient(120% 120% at 50% 10%, #125d12, var(--panel));
+      border-radius:14px;
+      padding:18px 12px 16px;
+      box-shadow: inset 0 0 0 2px rgba(255,215,0,.18),
+                  inset 0 0 16px rgba(255,215,0,.18);
+      min-height:240px;
+    }
+
+    .zone h2{
+      margin:4px 0 10px;
+      letter-spacing:.3px;
+    }
+
+    .cards{
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      gap:12px;
+      /* ensure space so cards are always visible even before animation completes */
+      min-height:124px;
+      margin:6px 0 8px;
+      flex-wrap:wrap;
+    }
+
+    .card{
+      width:78px;
+      height:112px;
+      background:#fff;
+      color:#000;
+      border-radius:10px;
+      border:2px solid #222;
+      position:relative;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:700;
+      box-shadow: 0 6px 14px var(--shadow);
+      /* deal-in animation start */
+      opacity:0;
+      transform: translateY(-22px) scale(.96);
+      transition: transform .38s ease, opacity .38s ease, box-shadow .38s ease;
+    }
+
+    .card.dealt{
+      opacity:1;
+      transform: translateY(0) scale(1);
+    }
+
+    .card.red{ color:#d01414; }
+
+    .corner{
+      position:absolute;
+      font-size:14px;
+      line-height:14px;
+      text-align:left;
+    }
+    .top-left{ left:6px; top:6px; }
+    .bottom-right{ right:6px; bottom:6px; transform: rotate(180deg); }
+
+    .pip{
+      font-size:30px;
+      line-height:1;
+      user-select:none;
+    }
+
+    .totals{
+      margin:6px 0 2px;
+      font-size:15px;
+      opacity:.95;
+    }
+
+    .controls{
+      margin-top:16px;
+      display:flex;
+      gap:12px;
+      justify-content:center;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+
+    input[type="number"]{
+      width:160px;
+      padding:10px 12px;
+      border-radius:8px;
+      border:none;
+      outline:none;
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,.15);
+      background: rgba(255,255,255,.08);
+      color:#fff;
+    }
+
+    button{
+      padding:12px 22px;
+      border:none;
+      border-radius:10px;
+      cursor:pointer;
+      font-weight:700;
+      background: linear-gradient(180deg,var(--gold-1),var(--gold-2));
+      color:#131313;
+      box-shadow: 0 4px 10px var(--shadow);
+      transition: transform .12s ease, filter .12s ease, opacity .2s ease;
+    }
+    button:hover{ transform: translateY(-1px); filter: brightness(1.03); }
+    button:disabled{ opacity:.45; cursor:not-allowed; }
+
+    #result{
+      margin-top:16px;
+      font-size:20px;
+      font-weight:800;
+    }
+
+    .muted{ opacity:.75; font-weight:500; }
+  </style>
+</head>
+<body>
+  <h1>🎴 Baccarat 🎴</h1>
+
+  <div class="table">
+    <div id="balance">Balance: $100</div>
+
+    <div class="zones">
+      <div class="zone" id="zone-player">
+        <h2>Player</h2>
+        <div id="player-cards" class="cards"></div>
+        <div class="totals">Total: <span id="player-total">0</span></div>
+      </div>
+
+      <div class="zone" id="zone-banker">
+        <h2>Banker</h2>
+        <div id="banker-cards" class="cards"></div>
+        <div class="totals">Total: <span id="banker-total">0</span></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input type="number" id="bet-amount" placeholder="Enter bet" min="1" value="10" />
+      <button id="bet-player">Bet Player</button>
+      <button id="bet-banker">Bet Banker</button>
+      <button id="bet-tie">Bet Tie</button>
+      <button id="reset">Reset</button>
+    </div>
+
+    <div id="result" aria-live="polite"></div>
+    <div class="muted">Tie pays 8:1. Player/Banker pay 1:1. (Simplified rules)</div>
+  </div>
+
+  <script>
+    let balance = 100;
+    let gameOver = false;
+
+    const balanceEl = document.getElementById("balance");
+    const playerCardsEl = document.getElementById("player-cards");
+    const bankerCardsEl = document.getElementById("banker-cards");
+    const playerTotalEl = document.getElementById("player-total");
+    const bankerTotalEl = document.getElementById("banker-total");
+    const resultEl = document.getElementById("result");
+    const betInput = document.getElementById("bet-amount");
+    const btnPlayer = document.getElementById("bet-player");
+    const btnBanker = document.getElementById("bet-banker");
+    const btnTie = document.getElementById("bet-tie");
+    const btnReset = document.getElementById("reset");
+
+    const suits = ["♠", "♥", "♦", "♣"];
+    const ranks = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+
+    function getCard(){
+      const suit = suits[Math.floor(Math.random() * suits.length)];
+      const rank = ranks[Math.floor(Math.random() * ranks.length)];
+      let value;
+      if (rank === "A") value = 1;
+      else if (["J","Q","K","10"].includes(rank)) value = 0; // 10,J,Q,K are 0 in Baccarat
+      else value = parseInt(rank,10);
+      return { suit, rank, value };
+    }
+
+    function createCardElement(card){
+      const div = document.createElement("div");
+      div.className = "card" + ((card.suit === "♥" || card.suit === "♦") ? " red" : "");
+      div.innerHTML = `
+        <div class="corner top-left">${card.rank}<br>${card.suit}</div>
+        <div class="pip">${card.suit}</div>
+        <div class="corner bottom-right">${card.rank}<br>${card.suit}</div>
+      `;
+      return div;
+    }
+
+    function setControlsDisabled(disabled){
+      btnPlayer.disabled = disabled;
+      btnBanker.disabled = disabled;
+      btnTie.disabled = disabled;
+      betInput.disabled = disabled;
+    }
+
+    function updateBalance(){
+      balanceEl.textContent = `Balance: $${balance}`;
+    }
+
+    function clearBoard(){
+      playerCardsEl.innerHTML = "";
+      bankerCardsEl.innerHTML = "";
+      playerTotalEl.textContent = "0";
+      bankerTotalEl.textContent = "0";
+      resultEl.textContent = "";
+    }
+
+    async function dealCard(card, zone){
+      // Append, then trigger CSS transition on next frame to ensure visibility
+      return new Promise(resolve=>{
+        const el = createCardElement(card);
+        zone.appendChild(el);
+        requestAnimationFrame(()=>{
+          el.classList.add("dealt");
+          setTimeout(resolve, 420); // let the animation finish before next card
+        });
+      });
+    }
+
+    async function deal(betOn){
+      if (gameOver) return;
+      let bet = parseInt(betInput.value, 10);
+
+      if (isNaN(bet) || bet <= 0){
+        alert("Enter a valid bet > 0.");
+        return;
+      }
+      if (bet > balance){
+        alert("Bet cannot exceed your balance.");
+        return;
+      }
+
+      clearBoard();
+
+      // initial two cards each
+      const player = [ getCard(), getCard() ];
+      const banker = [ getCard(), getCard() ];
+
+      await dealCard(player[0], playerCardsEl);
+      await dealCard(banker[0], bankerCardsEl);
+      await dealCard(player[1], playerCardsEl);
+      await dealCard(banker[1], bankerCardsEl);
+
+      let playerTotal = (player[0].value + player[1].value) % 10;
+      let bankerTotal = (banker[0].value + banker[1].value) % 10;
+
+      playerTotalEl.textContent = playerTotal;
+      bankerTotalEl.textContent = bankerTotal;
+
+      const winner = playerTotal > bankerTotal ? "player" : bankerTotal > playerTotal ? "banker" : "tie";
+
+      if (winner === "tie"){
+        if (betOn === "tie"){
+          balance += bet * 8; // 8:1 payout (net profit)
+          resultEl.textContent = "Tie! You win 8× your bet!";
+        } else {
+          resultEl.textContent = "It's a Tie! Push (no win/loss).";
+          // no balance change
+        }
+      } else if (winner === betOn){
+        balance += bet; // even money win (net +bet)
+        resultEl.textContent = `${winner.toUpperCase()} wins! You won $${bet}.`;
+      } else {
+        balance -= bet; // loss
+        resultEl.textContent = `${winner.toUpperCase()} wins! You lost $${bet}.`;
+      }
+
+      updateBalance();
+
+      if (balance <= 0){
+        balance = 0;
+        updateBalance();
+        gameOver = true;
+        setControlsDisabled(true);
+        resultEl.textContent = "💀 Game Over! You're out of money.";
+      }
+    }
+
+    // Event listeners
+    btnPlayer.addEventListener("click", ()=>deal("player"));
+    btnBanker.addEventListener("click", ()=>deal("banker"));
+    btnTie.addEventListener("click", ()=>deal("tie"));
+
+    btnReset.addEventListener("click", ()=>{
+      balance = 100;
+      gameOver = false;
+      updateBalance();
+      clearBoard();
+      setControlsDisabled(false);
+      resultEl.textContent = "New shoe. Good luck!";
+      setTimeout(()=> resultEl.textContent="", 1200);
+    });
+
+    // initial
+    updateBalance();
+  </script>
+</body>
+</html>
